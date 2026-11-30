@@ -190,6 +190,20 @@ export default function SettingsTab() {
           onPress={() => router.push('/settings/expenses')}
         />
 
+        <SettingsRow
+          icon="trending-up"
+          title="Financial Data"
+          meta="Opening cash and bank balance, with every sale, purchase and expense"
+          onPress={() => router.push('/settings/financial')}
+        />
+
+        <SettingsRow
+          icon="database"
+          title="Database & Backup"
+          meta="Export or restore all app data as a .db or .json backup"
+          onPress={() => router.push('/settings/db-backup')}
+        />
+
         <View style={styles.infoCard}>
           <Feather name="info" size={16} color={colors.gold} />
           <View style={styles.infoBody}>

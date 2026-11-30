@@ -47,7 +47,7 @@ interface InvoiceRow {
 const rowToRecord = (row: InvoiceRow): InvoiceRecord => ({
   id: row.id,
   number: row.number,
-  type: row.type === 'referral' ? 'referral' : 'home',
+  type: row.type === 'referral' ? 'referral' : row.type === 'sale' ? 'sale' : 'home',
   customerName: row.customer_name,
   customerPhone: row.customer_phone,
   items: JSON.parse(row.items_json),

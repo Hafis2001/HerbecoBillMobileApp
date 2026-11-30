@@ -8,7 +8,7 @@
 export type Unit = 'kg' | 'unit';
 
 /** Which sales flow a cart / bill belongs to. */
-export type CartType = 'home' | 'referral';
+export type CartType = 'home' | 'referral' | 'sale';
 
 /** A product in the owner's catalogue. */
 export interface Product {
@@ -19,6 +19,8 @@ export interface Product {
   price: number;
   /** Local persisted image URI (documentDirectory) or undefined if no photo. */
   imageUri?: string;
+  /** Optional scanned/typed barcode (offline lookup key), when the product has one. */
+  barcode?: string;
   createdAt: number;
 }
 
@@ -161,6 +163,44 @@ export interface BillPayment {
   cashAmount: number;
   /** True once the cashier confirmed payment received. */
   confirmed: boolean;
+}
+
+/** ─── Financial data (cash & bank book) ─────────────────────────────────── */
+
+/** The two accounts tracked in Settings → Financial Data. */
+export type FinanceAccount = 'cash' | 'bank';
+
+/** Where a row of the cash/bank book came from. */
+export type FinanceEntryKind = 'opening' | 'sale' | 'expense' | 'purchase';
+
+/** One transaction of the cash/bank book. */
+export interface FinanceEntry {
+  id: string;
+  /** Milliseconds epoch of the transaction. */
+  dateMs: number;
+  kind: FinanceEntryKind;
+  account: FinanceAccount;
+  /** "in" adds to the balance, "out" subtracts from it. */
+  direction: 'in' | 'out';
+  /** Main line, e.g. "Bill HB-0007" or "Office supplies". */
+  label: string;
+  /** Second line: customer, supplier or category. */
+  detail: string;
+  amount: number;
+  /** Bill number / stock item / expense id, for the Excel export. */
+  ref: string;
+}
+
+/** Opening balances plus every derived sale, purchase and expense. */
+export interface FinanceBook {
+  /** True once the opening cash and bank amounts have been saved. */
+  openingSet: boolean;
+  opening: { cash: number; bank: number; setAtMs: number | null };
+  cash: { income: number; outcome: number; balance: number };
+  bank: { income: number; outcome: number; balance: number };
+  /** Income/outcome entries, newest first (openings are kept separately). */
+  entries: FinanceEntry[];
+  totals: { income: number; outcome: number; balance: number };
 }
 
 /** An expense entry saved by the owner. */

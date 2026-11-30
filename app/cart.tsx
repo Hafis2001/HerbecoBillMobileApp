@@ -33,6 +33,8 @@ import { useResponsive } from '../hooks/useResponsive';
 import { computeTotals } from '../utils/pricing';
 import { useHomeCart } from '../store/homeCartStore';
 import { useReferralCart } from '../store/referralCartStore';
+import { useSaleCart } from '../store/saleCartStore';
+import { useSaleSession } from '../store/saleSession';
 import { useInvoiceCounter } from '../store/invoiceStore';
 import { useReferralSession } from '../store/referralSession';
 import { usePaymentSettings, buildUpiUri } from '../store/paymentSettingsStore';
@@ -43,6 +45,7 @@ import QuantityEntryModal from '../components/QuantityEntryModal';
 import EmptyState from '../components/EmptyState';
 import PrimaryButton from '../components/PrimaryButton';
 import SummaryCard from '../components/SummaryCard';
+import KeyboardAwareLayout from '../components/KeyboardAwareLayout';
 import { showToast } from '../components/Toast';
 import { formatINR } from '../utils/format';
 import { formatBaseQty } from '../utils/stock';
@@ -63,15 +66,24 @@ const customerSchema = z.object({
 export default function CartScreen() {
   const { isTablet, maxContentWidth } = useResponsive();
   const params = useLocalSearchParams<{ type?: string }>();
-  const type: CartType = params.type === 'referral' ? 'referral' : 'home';
+  const type: CartType =
+    params.type === 'referral' ? 'referral' : params.type === 'sale' ? 'sale' : 'home';
 
   // Each type maps to ITS OWN store — no shared state between the flows.
   const items = useHomeCart((s) => s.items);
   const homeDiscount = useHomeCart((s) => s.discount);
   const referralItems = useReferralCart((s) => s.items);
   const referralDiscount = useReferralCart((s) => s.discount);
-  const cartItems = type === 'referral' ? referralItems : items;
-  const discount = (type === 'referral' ? referralDiscount : homeDiscount) ?? 0;
+  const saleItems = useSaleCart((s) => s.items);
+  const saleDiscount = useSaleCart((s) => s.discount);
+  const cartItems =
+    type === 'referral' ? referralItems : type === 'sale' ? saleItems : items;
+  const discount =
+    (type === 'referral' ? referralDiscount : type === 'sale' ? saleDiscount : homeDiscount) ??
+    0;
+
+  /** Customer already entered on the Sale tab (sale flow only). */
+  const saleCustomer = useSaleSession((s) => s.customer);
 
   const activeReferral = useReferralSession((s) => s.active);
   /**
@@ -83,12 +95,24 @@ export default function CartScreen() {
   const {
     control,
     handleSubmit,
-    formState: { errors, isValid },
+    watch,
+    formState: { errors },
   } = useForm<CustomerFormValues>({
     resolver: zodResolver(customerSchema),
-    defaultValues: { name: '', phone: '' },
+    // A Sale-tab sale already has the customer: prefill what was entered there.
+    defaultValues: {
+      name: type === 'sale' ? saleCustomer?.name ?? '' : '',
+      phone: type === 'sale' ? saleCustomer?.phone ?? '' : '',
+    },
     mode: 'onChange',
   });
+
+  // Straight check of the current field values, so the Sale flow (where the
+  // customer is already filled in from the Sale tab) is ready immediately.
+  const watchedName = watch('name');
+  const watchedPhone = watch('phone');
+  const customerReady =
+    Boolean((watchedName ?? '').trim()) && phoneRegex.test((watchedPhone ?? '').trim());
 
   const totals = useMemo(() => computeTotals(cartItems, discount), [cartItems, discount]);
   const insets = useSafeAreaInsets();
@@ -101,7 +125,8 @@ export default function CartScreen() {
   const [showQr, setShowQr] = useState(false);
   const paymentSettings = usePaymentSettings((s) => s.settings);
 
-  const cartApi = type === 'referral' ? useReferralCart : useHomeCart;
+  const cartApi =
+    type === 'referral' ? useReferralCart : type === 'sale' ? useSaleCart : useHomeCart;
 
   const parsedSplitBank = parseFloat(splitBankText.replace(/[^0-9.]/g, '')) || 0;
   const effectiveBankAmount =
@@ -124,8 +149,7 @@ export default function CartScreen() {
         text: 'Clear',
         style: 'destructive',
         onPress: () => {
-          if (type === 'referral') useReferralCart.getState().clearCart();
-          else useHomeCart.getState().clearCart();
+          cartApi.getState().clearCart();
           setDiscountText('');
           showToast('Cart cleared');
         },
@@ -199,36 +223,41 @@ export default function CartScreen() {
   };
 
   const canGenerate =
-    cartItems.length > 0 && isValid && (type !== 'referral' || Boolean(referralPartner));
+    cartItems.length > 0 && customerReady && (type !== 'referral' || Boolean(referralPartner));
   const discountTooBig = discount > totals.subtotal;
 
   if (cartItems.length === 0) {
+    const emptyRoute =
+      type === 'referral' ? '/(tabs)/referral' : type === 'sale' ? '/(tabs)/sale' : '/(tabs)';
+    const emptySubtitle =
+      type === 'referral'
+        ? 'Head to the Referral tab to add products at +10% pricing.'
+        : type === 'sale'
+          ? 'Head to the Sale tab to add products for this customer.'
+          : 'Head to the Home tab to add products at normal price.';
     return (
       <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-        <View style={[styles.headerWrap, isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' }]}>
-          <CartHeader type={type} onClear={clearCart} />
-        </View>
-        <View style={[styles.flex, isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' }]}>
-          <EmptyState
-            icon="shopping-cart"
-            title="Your cart is empty"
-            subtitle={
-              type === 'referral'
-                ? 'Head to the Referral tab to add products at +10% pricing.'
-                : 'Head to the Home tab to add products at normal price.'
-            }
-            actionLabel="Browse products"
-            onAction={() =>
-              router.push(type === 'referral' ? '/(tabs)/referral' : '/(tabs)')
-            }
-          />
-        </View>
+        <KeyboardAwareLayout>
+          <View style={[styles.headerWrap, isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' }]}>
+            <CartHeader type={type} onClear={clearCart} />
+          </View>
+          <View style={[styles.flex, isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' }]}>
+            <EmptyState
+              icon="shopping-cart"
+              title="Your cart is empty"
+              subtitle={emptySubtitle}
+              actionLabel="Browse products"
+              onAction={() => router.push(emptyRoute)}
+            />
+          </View>
+        </KeyboardAwareLayout>
       </SafeAreaView>
     );
   }
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+      <KeyboardAwareLayout>
       <View style={[styles.headerWrap, isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' }]}>
         <CartHeader type={type} onClear={clearCart} />
       </View>
@@ -267,15 +296,9 @@ export default function CartScreen() {
             <CartItemRow
               item={item}
               onQuantityChange={(qty) =>
-                (type === 'referral' ? useReferralCart : useHomeCart)
-                  .getState()
-                  .setQuantity(item.productId, qty)
+                cartApi.getState().setQuantity(item.productId, qty)
               }
-              onRemove={() =>
-                (type === 'referral' ? useReferralCart : useHomeCart)
-                  .getState()
-                  .removeItem(item.productId)
-              }
+              onRemove={() => cartApi.getState().removeItem(item.productId)}
               onEditQuantity={() => setEditingItem(item)}
             />
           )}
@@ -546,12 +569,13 @@ export default function CartScreen() {
               ? 'Add items to the cart first.'
               : type === 'referral' && !referralPartner
                 ? 'Select a referral partner on the Referral tab first.'
-                : !isValid
+                : !customerReady
                   ? 'Enter the customer name and a valid 10-digit mobile number.'
                   : 'Ready to create the invoice.'}
           </Text>
         </View>
       </View>
+      </KeyboardAwareLayout>
     </SafeAreaView>
   );
 }
@@ -564,7 +588,7 @@ function CartHeader({ type, onClear }: { type: CartType; onClear: () => void }) 
         <Ionicons name="chevron-back" size={24} color={colors.text} />
       </Pressable>
       <Text style={styles.headerTitle}>
-        {type === 'referral' ? 'Referral Cart' : 'Home Cart'}
+        {type === 'referral' ? 'Referral Cart' : type === 'sale' ? 'Sale Cart' : 'Home Cart'}
       </Text>
       <Pressable onPress={onClear} accessibilityLabel="Clear cart" hitSlop={8}>
         <Ionicons name="trash-outline" size={21} color={colors.danger} />

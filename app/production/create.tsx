@@ -24,6 +24,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import theme from '../../constants/theme';
 import { useResponsive } from '../../hooks/useResponsive';
+import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { showToast } from '../../components/Toast';
 import { EmptyState } from '../../components/EmptyState';
 import { PrimaryButton } from '../../components/PrimaryButton';
@@ -41,6 +42,7 @@ const { colors, radius, spacing, fonts, fontSize, cardShadow } = theme;
 
 export default function CreateProductionScreen() {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const { isTablet, maxContentWidth } = useResponsive();
   const params = useLocalSearchParams<{ recipeId?: string }>();
   const paramRecipeId = typeof params.recipeId === 'string' ? params.recipeId : undefined;
@@ -218,7 +220,10 @@ export default function CreateProductionScreen() {
         </View>
 
         <ScrollView
-          contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing.xl }]}
+          contentContainerStyle={[
+            styles.body,
+            { paddingBottom: insets.bottom + spacing.xl + keyboardHeight },
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"

@@ -4,11 +4,12 @@
  * display (base vs +10%) and accent handling — everything else is identical.
  */
 
-import { Feather } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -18,17 +19,20 @@ import {
 } from 'react-native';
 import theme from '../constants/theme';
 import { useResponsive } from '../hooks/useResponsive';
+import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
 import { formatINR, formatPriceWithUnit } from '../utils/format';
 import { getReferralPrice, round2 } from '../utils/pricing';
 import { getProductStockBalances, syncRecipeBillingProducts, type ProductStockInfo } from '../store/stockDb';
 import { formatBaseQty } from '../utils/stock';
 import type { CartItem, Product, Unit } from '../types';
 import AppHeader from './AppHeader';
+import BarcodeScannerModal from './BarcodeScannerModal';
 import CategoryChip from './CategoryChip';
 import EmptyState from './EmptyState';
 import ProductImage from './ProductImage';
 import QuantityEntryModal from './QuantityEntryModal';
 import QuantitySelector from './QuantitySelector';
+import { showToast } from './Toast';
 
 const { colors, radius, spacing, fonts, fontSize, cardShadow } = theme;
 
@@ -39,7 +43,7 @@ const FILTERS: Array<{ key: 'all' | Unit; label: string }> = [
 ];
 
 interface ProductListScreenProps {
-  flow: 'home' | 'referral';
+  flow: 'home' | 'referral' | 'sale';
   products: Product[];
   items: CartItem[];
   /** Adds a product/quantity to THIS flow's cart only. */
@@ -51,6 +55,10 @@ interface ProductListScreenProps {
   referralName?: string;
   /** Switches to a different referral ID (clears the active partner). */
   onChangeReferral?: () => void;
+  /** Customer already entered in the Sale flow (sale only). */
+  customerName?: string;
+  /** Re-opens the customer details screen (sale only). */
+  onChangeCustomer?: () => void;
 }
 
 export function ProductListScreen({
@@ -63,8 +71,12 @@ export function ProductListScreen({
   decrement,
   referralName,
   onChangeReferral,
+  customerName,
+  onChangeCustomer,
 }: ProductListScreenProps) {
   const { isTablet, maxContentWidth } = useResponsive();
+  // Keeps the floating cart bar above an open keyboard (iOS).
+  const keyboardHeight = useKeyboardHeight();
   // Referral screens arrive via URL param type=referral from the tab bar.
   const params = useLocalSearchParams<{ type?: string }>();
   const isReferral = flow === 'referral' || params.type === 'referral';
@@ -73,6 +85,8 @@ export function ProductListScreen({
   const [filter, setFilter] = useState<'all' | Unit>('all');
   /** Weight product whose quantity is being typed; null when the sheet is closed. */
   const [entryProduct, setEntryProduct] = useState<Product | null>(null);
+  /** Camera scanner sheet (barcode → product lookup, works offline). */
+  const [scanVisible, setScanVisible] = useState(false);
   const [stockBalances, setStockBalances] = useState<Record<string, ProductStockInfo>>({});
 
   const reloadStock = useCallback(async () => {
@@ -131,6 +145,21 @@ export function ProductListScreen({
     setEntryProduct(null);
   };
 
+  /** Barcode → product, then straight into the quantity/selection sheet. */
+  const handleBarcode = (raw: string) => {
+    setScanVisible(false);
+    const code = raw.trim();
+    if (!code) return;
+    const match = products.find(
+      (p) => (p.barcode ?? '').trim().toLowerCase() === code.toLowerCase(),
+    );
+    if (!match) {
+      showToast(`No product has barcode ${code}`);
+      return;
+    }
+    setEntryProduct(match);
+  };
+
   return (
     <View style={styles.screen}>
       <AppHeader
@@ -165,6 +194,17 @@ export function ProductListScreen({
               </Pressable>
             ) : null}
           </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Scan a product barcode"
+            onPress={() => {
+              Keyboard.dismiss();
+              setScanVisible(true);
+            }}
+            style={({ pressed }) => [styles.scanBtn, pressed && { opacity: 0.85 }]}
+          >
+            <MaterialCommunityIcons name="barcode-scan" size={22} color={colors.primary} />
+          </Pressable>
         </View>
         <View style={styles.chipsRow}>
           {FILTERS.map((f) => (
@@ -193,6 +233,26 @@ export function ProductListScreen({
                 style={({ pressed }) => [styles.changeChip, pressed && { opacity: 0.8 }]}
               >
                 <Text style={styles.changeChipText}>Change</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {flow === 'sale' && !isReferral ? (
+          <View style={styles.saleBanner}>
+            <Feather name="user-check" size={14} color={colors.primary} />
+            <Text style={styles.saleBannerText} numberOfLines={2}>
+              {customerName ? `${customerName} · ` : ''}Customer saved for this sale
+            </Text>
+            {onChangeCustomer ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Change sale customer"
+                onPress={onChangeCustomer}
+                hitSlop={8}
+                style={({ pressed }) => [styles.changeChipSale, pressed && { opacity: 0.85 }]}
+              >
+                <Text style={styles.changeChipSaleText}>Change</Text>
               </Pressable>
             ) : null}
           </View>
@@ -263,6 +323,14 @@ export function ProductListScreen({
         />
       ) : null}
 
+      <BarcodeScannerModal
+        visible={scanVisible}
+        title="Scan product barcode"
+        hint="Scan a product to open its quantity sheet."
+        onClose={() => setScanVisible(false)}
+        onScanned={handleBarcode}
+      />
+
       {/* Floating "View Cart" bar (only when the cart has items) */}
       {itemCount > 0 ? (
         <Pressable
@@ -270,7 +338,7 @@ export function ProductListScreen({
           onPress={openCart}
           style={(state) => [
             styles.floatBar,
-            { bottom: spacing.md },
+            { bottom: spacing.md + keyboardHeight },
             isTablet && {
               left: '50%',
               marginLeft: -((maxContentWidth ?? 680) - spacing.md * 2) / 2,
@@ -385,10 +453,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.sm,
   },
   searchBox: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -398,6 +470,16 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingHorizontal: spacing.md,
     minHeight: 48,
+  },
+  scanBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   searchInput: {
     flex: 1,
@@ -427,6 +509,35 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     color: colors.gold,
     flex: 1,
+  },
+  saleBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.sm,
+    backgroundColor: colors.accentSoft,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+  },
+  saleBannerText: {
+    fontFamily: fonts.medium,
+    fontSize: fontSize.xs,
+    color: colors.primary,
+    flex: 1,
+  },
+  changeChipSale: {
+    flexShrink: 0,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  changeChipSaleText: {
+    fontFamily: fonts.semiBold,
+    fontSize: fontSize.xs - 1,
+    color: colors.textOnPrimary,
   },
   list: {
     paddingHorizontal: spacing.md,

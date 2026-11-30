@@ -8,7 +8,9 @@
 import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -181,7 +183,10 @@ export function ProductLinksModal({
   return (
     <>
       <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-        <View style={styles.wrap}>
+        <KeyboardAvoidingView
+          style={styles.wrap}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
           <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
             <View style={styles.head}>
@@ -280,7 +285,7 @@ export function ProductLinksModal({
               />
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <StockItemPickerModal

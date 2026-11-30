@@ -15,7 +15,9 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -35,6 +37,7 @@ import { formatINR, formatPriceWithUnit } from '../utils/format';
 import { formatBaseQty } from '../utils/stock';
 import { showToast } from '../components/Toast';
 import PrimaryButton from '../components/PrimaryButton';
+import KeyboardAwareLayout from '../components/KeyboardAwareLayout';
 import SummaryCard from '../components/SummaryCard';
 import type { CartItem, Invoice, InvoiceRecord, Product, Unit } from '../types';
 
@@ -270,6 +273,7 @@ export default function EditBillScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+      <KeyboardAwareLayout>
       <View style={[styles.header, isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' }]}>
         <Pressable onPress={() => router.back()} accessibilityLabel="Go back" hitSlop={8}>
           <Ionicons name="chevron-back" size={24} color={colors.text} />
@@ -277,7 +281,11 @@ export default function EditBillScreen() {
         <View style={styles.headerCenter}>
           <Text style={styles.headerTitle}>Edit {record.number}</Text>
           <Text style={styles.headerMeta}>
-            {record.type === 'referral' ? 'Referral sale' : 'Home sale'}
+            {record.type === 'referral'
+              ? 'Referral sale'
+              : record.type === 'sale'
+                ? 'Sale'
+                : 'Home sale'}
             {record.referralName ? ` · ${record.referralName}` : ''}
           </Text>
         </View>
@@ -478,7 +486,10 @@ export default function EditBillScreen() {
         animationType="slide"
         onRequestClose={() => setPickerOpen(false)}
       >
-        <View style={styles.modalWrap}>
+        <KeyboardAvoidingView
+          style={styles.modalWrap}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <Pressable
             style={styles.modalBackdrop}
             onPress={() => setPickerOpen(false)}
@@ -548,8 +559,9 @@ export default function EditBillScreen() {
               />
             )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
+      </KeyboardAwareLayout>
     </SafeAreaView>
   );
 }

@@ -10,7 +10,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Alert } from 'react-native';
-import type { InvoiceRecord } from '../types';
+import type { FinanceBook, InvoiceRecord } from '../types';
 import { showToast } from '../components/Toast';
 
 /** Quotes a cell and escapes embedded quotes — safe for names with commas. */
@@ -28,6 +28,129 @@ export function buildBillsCsv(records: InvoiceRecord[]): string {
   );
   // CRLF keeps Excel happy on Windows; the BOM (added on write) makes ₹/accents safe.
   return [header, ...rows].join('\r\n');
+}
+
+/** "05/11/2026 15:45" — one Excel-friendly date-time cell. */
+const csvDateTime = (ms: number): string => {
+  const d = new Date(ms);
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()} ${two(
+    d.getHours(),
+  )}:${two(d.getMinutes())}`;
+};
+
+/**
+ * Header + one row per cash/bank movement (Financial Data → Export Excel).
+ * The opening balances come first, like a bank statement, then every sale,
+ * purchase and expense oldest first, with In and Out in separate columns.
+ */
+export function buildFinanceCsv(book: FinanceBook): string {
+  const header = ['Date', 'Type', 'Account', 'Description', 'Reference', 'In (₹)', 'Out (₹)'].join(
+    ',',
+  );
+  const rows: string[] = [];
+
+  if (book.openingSet) {
+    const openingDate = csvDateTime(book.opening.setAtMs ?? Date.now());
+    if (book.opening.cash > 0) {
+      rows.push(
+        [
+          csvCell(openingDate),
+          csvCell('Opening'),
+          csvCell('Cash'),
+          csvCell('Opening cash balance'),
+          csvCell(''),
+          book.opening.cash.toFixed(2),
+          '',
+        ].join(','),
+      );
+    }
+    if (book.opening.bank > 0) {
+      rows.push(
+        [
+          csvCell(openingDate),
+          csvCell('Opening'),
+          csvCell('Bank'),
+          csvCell('Opening bank balance'),
+          csvCell(''),
+          book.opening.bank.toFixed(2),
+          '',
+        ].join(','),
+      );
+    }
+  }
+
+  const chronological = [...book.entries].sort((a, b) => a.dateMs - b.dateMs);
+  for (const entry of chronological) {
+    const type =
+      entry.kind === 'sale' ? 'Income' : entry.kind === 'purchase' ? 'Purchase' : 'Expense';
+    rows.push(
+      [
+        csvCell(csvDateTime(entry.dateMs)),
+        csvCell(type),
+        csvCell(entry.account === 'bank' ? 'Bank' : 'Cash'),
+        csvCell(entry.detail ? `${entry.label} — ${entry.detail}` : entry.label),
+        csvCell(entry.ref),
+        entry.direction === 'in' ? entry.amount.toFixed(2) : '',
+        entry.direction === 'out' ? entry.amount.toFixed(2) : '',
+      ].join(','),
+    );
+  }
+
+  return [header, ...rows].join('\r\n');
+}
+
+/**
+ * Shares the cash/bank book as a CSV spreadsheet, with every income and
+ * outcome line plus the opening balances.
+ */
+export async function exportFinanceCsv(book: FinanceBook): Promise<void> {
+  if (!book.openingSet && book.entries.length === 0) {
+    showToast('Nothing to export yet', 'error');
+    return;
+  }
+
+  const root = FileSystem.documentDirectory ?? FileSystem.cacheDirectory;
+  if (!root) {
+    Alert.alert(
+      'Download unavailable',
+      'This device did not provide a storage folder. Try again after restarting the app.',
+    );
+    return;
+  }
+
+  try {
+    const folder = `${root}exports/`;
+    const info = await FileSystem.getInfoAsync(folder);
+    if (!info.exists) {
+      await FileSystem.makeDirectoryAsync(folder, { intermediates: true });
+    }
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const filename = `herbeco-financial-${stamp}.csv`;
+    const uri = `${folder}${filename}`;
+
+    // \uFEFF = UTF-8 BOM, so Excel reads the file as UTF-8 instead of ANSI.
+    await FileSystem.writeAsStringAsync(uri, `\uFEFF${buildFinanceCsv(book)}`, {
+      encoding: FileSystem.EncodingType.UTF8,
+    });
+
+    const available = await Sharing.isAvailableAsync().catch(() => false);
+    if (!available) {
+      Alert.alert('Download ready', `Saved on this device as ${filename}.`);
+      return;
+    }
+
+    await Sharing.shareAsync(uri, {
+      mimeType: 'text/csv',
+      dialogTitle: filename,
+      UTI: 'public.comma-separated-values-text',
+    });
+    showToast(`Excel file ready · ${book.entries.length} transaction(s)`);
+  } catch (error) {
+    console.log('exportFinanceCsv failed', error);
+    showToast('Could not create the Excel file', 'error');
+  }
 }
 
 const slug = (label: string): string =>

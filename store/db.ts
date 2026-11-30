@@ -15,6 +15,25 @@ const DB_NAME = 'herbeco.db';
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
+/**
+ * Resets the in-memory singleton so the next getDatabase() call opens the DB
+ * file fresh. Called by backupUtils after a restore overwrites herbeco.db.
+ * Also resets the stockDb schema singleton so ensureSchema() re-runs.
+ */
+export function _resetForRestore(): void {
+  dbPromise = null;
+  // stockDb caches its own schema promise — reset it too.
+  // We do this via a module-level reset flag that stockDb checks.
+  _needsSchemaReset = true;
+}
+
+/** Set by _resetForRestore(); read by stockDb.ts. */
+export let _needsSchemaReset = false;
+/** Called by stockDb after it has re-run ensureSchema(). */
+export function _clearSchemaReset(): void {
+  _needsSchemaReset = false;
+}
+
 /** Adds a column only when it does not exist yet (safe on every launch). */
 async function ensureColumn(
   db: SQLite.SQLiteDatabase,
@@ -64,6 +83,13 @@ async function createSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       created_at_ms INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_expenses_created ON expenses (created_at_ms DESC);
+
+    -- Opening cash / bank balance for Settings → Financial Data.
+    CREATE TABLE IF NOT EXISTS finance_opening (
+      account TEXT PRIMARY KEY NOT NULL,
+      amount REAL NOT NULL DEFAULT 0,
+      updated_at_ms INTEGER NOT NULL
+    );
   `);
 
   // Databases created by an older version of the app gain the new columns here.

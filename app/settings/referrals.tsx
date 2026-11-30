@@ -21,6 +21,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import theme from '../../constants/theme';
 import { useResponsive } from '../../hooks/useResponsive';
+import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { showToast } from '../../components/Toast';
 import ReferralFormModal from '../../components/ReferralFormModal';
 import { EmptyState } from '../../components/EmptyState';
@@ -33,6 +34,7 @@ const { colors, radius, spacing, fonts, fontSize, cardShadow } = theme;
 
 export default function SettingsReferralsScreen() {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const { isTablet, maxContentWidth } = useResponsive();
   const [owners, setOwners] = useState<ReferralOwner[]>([]);
   const [stats, setStats] = useState<Record<string, ReferralStat>>({});
@@ -132,7 +134,7 @@ export default function SettingsReferralsScreen() {
         <ScrollView
           contentContainerStyle={[
             styles.body,
-            { paddingBottom: insets.bottom + spacing.xl },
+            { paddingBottom: insets.bottom + spacing.xl + keyboardHeight },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"

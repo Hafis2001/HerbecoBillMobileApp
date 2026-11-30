@@ -21,6 +21,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import theme from '../../constants/theme';
 import { useResponsive } from '../../hooks/useResponsive';
+import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { formatPriceWithUnit } from '../../utils/format';
 import { useProductStore } from '../../store/productStore';
 import { showToast } from '../../components/Toast';
@@ -35,6 +36,8 @@ export default function SettingsProductsScreen() {
   const products = useProductStore((s) => s.products);
   const deleteProduct = useProductStore((s) => s.deleteProduct);
   const insets = useSafeAreaInsets();
+  // Lifts the last rows above the keyboard (iOS only; Android resizes itself).
+  const keyboardHeight = useKeyboardHeight();
   const [search, setSearch] = useState('');
 
   const filtered = useMemo(() => {
@@ -110,7 +113,7 @@ export default function SettingsProductsScreen() {
             data={filtered}
             keyExtractor={(p) => p.id}
             contentContainerStyle={{
-              paddingBottom: insets.bottom + spacing.lg,
+              paddingBottom: insets.bottom + spacing.lg + keyboardHeight,
             }}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"

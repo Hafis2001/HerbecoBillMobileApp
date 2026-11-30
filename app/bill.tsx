@@ -30,6 +30,8 @@ import { saveInvoice } from '../store/invoiceDb';
 import { useHomeCart } from '../store/homeCartStore';
 import { useReferralCart } from '../store/referralCartStore';
 import { useReferralSession } from '../store/referralSession';
+import { useSaleCart } from '../store/saleCartStore';
+import { useSaleSession } from '../store/saleSession';
 import type { Invoice, CartType } from '../types';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { showToast } from '../components/Toast';
@@ -58,7 +60,9 @@ export default function BillScreen() {
     }
   }, [params.data]);
 
-  const type: CartType = invoice?.type ?? (params.type === 'referral' ? 'referral' : 'home');
+  const type: CartType =
+    invoice?.type ??
+    (params.type === 'referral' ? 'referral' : params.type === 'sale' ? 'sale' : 'home');
 
   // Persist the bill to local SQLite (Bills tab) and generate/cache the PDF.
   useEffect(() => {
@@ -75,6 +79,9 @@ export default function BillScreen() {
               if (invoice.type === 'referral') {
                 useReferralCart.getState().clearCart();
                 useReferralSession.getState().clearActive();
+              } else if (invoice.type === 'sale') {
+                useSaleCart.getState().clearCart();
+                useSaleSession.getState().clearCustomer();
               } else {
                 useHomeCart.getState().clearCart();
               }
@@ -142,9 +149,14 @@ export default function BillScreen() {
    */
   const newSale = () => {
     if (type === 'referral') useReferralCart.getState().clearCart();
-    else useHomeCart.getState().clearCart();
+    else if (type === 'sale') {
+      useSaleCart.getState().clearCart();
+      useSaleSession.getState().clearCustomer();
+    } else useHomeCart.getState().clearCart();
     router.dismissAll();
-    router.replace(type === 'referral' ? '/(tabs)/referral' : '/(tabs)');
+    router.replace(
+      type === 'referral' ? '/(tabs)/referral' : type === 'sale' ? '/(tabs)/sale' : '/(tabs)',
+    );
   };
 
   if (!invoice) {

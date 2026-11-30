@@ -13,7 +13,9 @@
       "bundleIdentifier": "com.herbeco.app",
       "infoPlist": {
         "NSCameraUsageDescription": "Herbeco uses the camera so you can take product photos for your catalogue.",
-        "NSPhotoLibraryUsageDescription": "Herbeco needs access to your photo library so you can choose product photos."
+        "NSPhotoLibraryUsageDescription": "Herbeco needs access to your photo library so you can choose product photos.",
+        "UIFileSharingEnabled": true,
+        "LSSupportsOpeningDocumentsInPlace": true
       }
     },
     "android": {
@@ -26,7 +28,24 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/logo.png",
         "backgroundColor": "#1F6F43"
-      }
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "data": [
+            { "scheme": "content", "mimeType": "application/json" },
+            { "scheme": "file", "mimeType": "application/json" },
+            { "scheme": "content", "mimeType": "application/octet-stream" },
+            { "scheme": "file", "mimeType": "application/octet-stream" },
+            { "scheme": "content", "mimeType": "application/x-sqlite3" },
+            { "scheme": "content", "mimeType": "application/vnd.sqlite3" },
+            { "scheme": "content", "mimeType": "application/sql" },
+            { "scheme": "content", "mimeType": "*/*", "pathPattern": ".*\\\\.db" },
+            { "scheme": "content", "mimeType": "*/*", "pathPattern": ".*\\\\.json" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "plugins": [
       [

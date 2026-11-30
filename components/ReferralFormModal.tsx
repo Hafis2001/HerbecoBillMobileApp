@@ -9,7 +9,9 @@
 import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -103,7 +105,10 @@ export function ReferralFormModal({
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <Pressable style={styles.backdropFill} onPress={onClose} accessibilityLabel="Close" />
         <View style={[styles.sheetWrap, isTablet && { maxWidth: 480, alignSelf: 'center', marginBottom: 24 }]}>
           <View
@@ -206,7 +211,7 @@ export function ReferralFormModal({
             </ScrollView>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

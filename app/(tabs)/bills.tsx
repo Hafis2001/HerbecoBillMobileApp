@@ -14,7 +14,6 @@ import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   SectionList,
@@ -29,8 +28,11 @@ import { EmptyState } from '../../components/EmptyState';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { showToast } from '../../components/Toast';
 import DateFilterSheet, { type DateFilterValue } from '../../components/DateFilterSheet';
+import PasswordPromptModal from '../../components/PasswordPromptModal';
+import { BillPreviewModal } from '../../components/BillPreviewModal';
 import { deleteInvoice, getInvoiceRecords, setInvoiceStatus } from '../../store/invoiceDb';
 import { shareInvoiceOnWhatsApp, shareInvoicePdf } from '../../utils/pdf';
+import { shareDailyReportPdf } from '../../utils/dailyReport';
 import { exportBillsToCsv } from '../../utils/excel';
 import { formatINR, formatINRShort } from '../../utils/format';
 import type { Invoice, InvoiceRecord } from '../../types';
@@ -38,6 +40,9 @@ import type { Invoice, InvoiceRecord } from '../../types';
 const { colors, radius, spacing, fonts, fontSize, cardShadow } = theme;
 
 type RangeKey = 'all' | 'today' | '7d' | '30d' | 'month' | 'year';
+
+/** Password required before a saved bill can be deleted. */
+const BILL_DELETE_PASSWORD = '5455';
 
 const RANGES: Array<{ key: RangeKey; label: string }> = [
   { key: 'all', label: 'All' },
@@ -158,6 +163,11 @@ export default function BillsTab() {
   const [dateFilter, setDateFilter] = useState<DateFilterValue | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [reportBusy, setReportBusy] = useState(false);
+  /** Bill waiting for the delete password; null when the prompt is closed. */
+  const [pendingDelete, setPendingDelete] = useState<InvoiceRecord | null>(null);
+  /** Bill opened in the full-content preview sheet; null when it is closed. */
+  const [preview, setPreview] = useState<InvoiceRecord | null>(null);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -270,24 +280,39 @@ export default function BillsTab() {
       void reload();
     });
 
-  const onDelete = (r: InvoiceRecord) => {
-    Alert.alert(
-      'Delete this bill?',
-      `${r.number} (${formatINRShort(r.grandTotal)}) will be removed from this device.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () =>
-            void guard(r, async () => {
-              await deleteInvoice(r.id);
-              showToast('Bill deleted');
-              void reload();
-            }),
-        },
-      ],
-    );
+  /** Deleting is protected: the password sheet opens first. */
+  const onDelete = (r: InvoiceRecord) => setPendingDelete(r);
+
+  const confirmDelete = (password: string): boolean => {
+    if (password !== BILL_DELETE_PASSWORD) return false;
+    const target = pendingDelete;
+    setPendingDelete(null);
+    if (!target) return true;
+    void guard(target, async () => {
+      await deleteInvoice(target.id);
+      showToast('Bill deleted');
+      void reload();
+    });
+    return true;
+  };
+
+  const onShareTodayReport = async () => {
+    if (reportBusy) return;
+    setReportBusy(true);
+    try {
+      const todayStart = startOfDay(Date.now());
+      const todays = records.filter(
+        (r) => r.createdAtMs >= todayStart && r.createdAtMs < todayStart + 86400000,
+      );
+      if (todays.length === 0) {
+        showToast('No bills today yet', 'error');
+        return;
+      }
+      const shared = await shareDailyReportPdf(records);
+      if (!shared) showToast('Could not share the report', 'error');
+    } finally {
+      setReportBusy(false);
+    }
   };
 
   const onExport = async () => {
@@ -324,6 +349,13 @@ export default function BillsTab() {
         </Text>
 
         <View style={styles.actions}>
+          <ActionButton
+            icon="eye"
+            label="Preview"
+            color={colors.primary}
+            accessibilityLabel={`Preview the full contents of ${item.number}`}
+            onPress={() => setPreview(item)}
+          />
           <ActionButton
             icon="message-circle"
             label="WhatsApp"
@@ -384,6 +416,32 @@ export default function BillsTab() {
         <Text style={styles.subtitle}>
           Saved bills stay until you delete them · filter by any date or range
         </Text>
+      </View>
+
+      {/* Evening report: the day's sales, products and payment split as a PDF. */}
+      <View style={[styles.reportWrap, isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Share today's sales report"
+          onPress={() => void onShareTodayReport()}
+          disabled={reportBusy}
+          style={({ pressed }) => [styles.reportCard, cardShadow, pressed && { opacity: 0.9 }]}
+        >
+          <View style={styles.reportIcon}>
+            <Feather name="share-2" size={18} color={colors.primary} />
+          </View>
+          <View style={styles.reportText}>
+            <Text style={styles.reportTitle}>Share today's report</Text>
+            <Text style={styles.reportSub} numberOfLines={1}>
+              Sales, products and payments · {formatDay(Date.now())}
+            </Text>
+          </View>
+          {reportBusy ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <Feather name="chevron-right" size={18} color={colors.textMuted} />
+          )}
+        </Pressable>
       </View>
 
       <View style={[styles.filterWrap, isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' }]}>
@@ -517,6 +575,23 @@ export default function BillsTab() {
         />
       </View>
 
+      <PasswordPromptModal
+        visible={Boolean(pendingDelete)}
+        title="Password required"
+        message={
+          pendingDelete
+            ? `Enter the password to delete ${pendingDelete.number} (${formatINRShort(
+                pendingDelete.grandTotal,
+              )}). Only the password holder can remove a bill.`
+            : ''
+        }
+        confirmLabel="Delete bill"
+        onClose={() => setPendingDelete(null)}
+        onSubmit={confirmDelete}
+      />
+
+      <BillPreviewModal record={preview} onClose={() => setPreview(null)} />
+
       <DateFilterSheet
         visible={sheetOpen}
         initial={dateFilter}
@@ -552,6 +627,41 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontFamily: fonts.regular,
     fontSize: fontSize.xs,
+    color: colors.textMuted,
+  },
+  reportWrap: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+  },
+  reportCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  reportIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reportText: { flex: 1 },
+  reportTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: fontSize.sm + 1,
+    color: colors.text,
+  },
+  reportSub: {
+    marginTop: 1,
+    fontFamily: fonts.regular,
+    fontSize: fontSize.xs - 1,
     color: colors.textMuted,
   },
   filterWrap: { paddingTop: spacing.xs },
@@ -672,7 +782,7 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
-    gap: 5,
+    gap: 4,
     marginTop: spacing.sm,
   },
   actionBtn: {

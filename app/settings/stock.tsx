@@ -22,6 +22,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import theme from '../../constants/theme';
 import { useResponsive } from '../../hooks/useResponsive';
+import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { showToast } from '../../components/Toast';
 import { EmptyState } from '../../components/EmptyState';
 import StockStatusBadge from '../../components/stock/StockStatusBadge';
@@ -46,6 +47,7 @@ type KindFilter = 'all' | 'material' | 'finished';
 
 export default function StockManagementScreen() {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const { isTablet, maxContentWidth } = useResponsive();
   const products = useProductStore((s) => s.products);
 
@@ -152,7 +154,10 @@ export default function StockManagementScreen() {
         <FlatList
           data={filtered}
           keyExtractor={(i) => i.id}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + spacing.xl }]}
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: insets.bottom + spacing.xl + keyboardHeight },
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"

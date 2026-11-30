@@ -1,9 +1,12 @@
 /**
  * Root layout: loads the Poppins font family, keeps the splash visible until
  * fonts are ready, and hosts all routes. Global toast host lives here.
+ *
+ * Also handles deep-link / intent-filter URLs (.db and .json backup files
+ * opened from WhatsApp, Files, etc.) and routes them to the DB Backup screen.
  */
 
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import {
   Poppins_400Regular,
@@ -14,15 +17,26 @@ import {
 } from '@expo-google-fonts/poppins';
 import React, { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ToastHost } from '../components/Toast';
 import theme from '../constants/theme';
-import { getDatabase } from '../store/db';
+import { getDatabase, _resetForRestore } from '../store/db';
+import { registerDb } from '../utils/backupUtils';
 
 // Keep the native splash up while fonts load.
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+
+/** Returns true when the URL looks like a Herbeco backup file. */
+function isBackupUrl(url: string): boolean {
+  return (
+    url.startsWith('content://') ||
+    url.includes('.db') ||
+    url.includes('.sqlite') ||
+    url.includes('.json')
+  );
+}
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -38,9 +52,32 @@ export default function RootLayout() {
     }
   }, [fontsLoaded, fontError]);
 
-  // Open + migrate the local database once, before any screen queries it.
+  // Open + migrate the local database once, then register it with backupUtils.
   useEffect(() => {
-    void getDatabase().catch(() => {});
+    void getDatabase()
+      .then((db) => registerDb(db))
+      .catch(() => {});
+  }, []);
+
+  // Handle backup files opened via deep link / intent filter.
+  useEffect(() => {
+    const handleUrl = (url: string | null) => {
+      if (!url || !isBackupUrl(url)) return;
+      // Small delay so the navigator is mounted before we push.
+      setTimeout(() => {
+        router.push({
+          pathname: '/settings/db-backup',
+          params: { importUrl: url },
+        });
+      }, 300);
+    };
+
+    // Cold start (app opened by tapping a file).
+    void Linking.getInitialURL().then((url) => handleUrl(url ?? null));
+
+    // Warm resume (app already running, file tapped).
+    const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url));
+    return () => sub.remove();
   }, []);
 
   if (!fontsLoaded && !fontError) {

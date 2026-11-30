@@ -40,7 +40,7 @@ import type {
   StockUnitType,
   Unit,
 } from '../types';
-import { getDatabase } from './db';
+import { getDatabase, _needsSchemaReset, _clearSchemaReset } from './db';
 import { makeId, useProductStore } from './productStore';
 import { formatBaseQty, stockStatus } from '../utils/stock';
 
@@ -172,6 +172,12 @@ async function ensureSchema(db: SQLiteDatabase): Promise<void> {
 
 export async function getStockDb(): Promise<SQLiteDatabase> {
   const db = await getDatabase();
+  // If a restore just happened, discard the cached schema promise so
+  // ensureSchema() runs again against the newly-restored file.
+  if (_needsSchemaReset) {
+    schemaPromise = null;
+    _clearSchemaReset();
+  }
   await ensureSchema(db);
   return db;
 }

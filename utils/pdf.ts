@@ -34,7 +34,7 @@ const TEMPLATE_VERSION = 'v4';
 let logoPromise: Promise<string | null> | null = null;
 
 /** Loads assets/logo.png as a data URI for the PDF header (cached forever). */
-function getLogoDataUri(): Promise<string | null> {
+export function getLogoDataUri(): Promise<string | null> {
   if (!logoPromise) {
     logoPromise = (async () => {
       try {

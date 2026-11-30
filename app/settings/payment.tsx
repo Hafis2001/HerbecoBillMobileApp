@@ -21,6 +21,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import theme from '../../constants/theme';
 import { useResponsive } from '../../hooks/useResponsive';
+import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { usePaymentSettings } from '../../store/paymentSettingsStore';
 import { showToast } from '../../components/Toast';
 import PrimaryButton from '../../components/PrimaryButton';
@@ -29,6 +30,7 @@ const { colors, radius, spacing, fonts, fontSize, cardShadow } = theme;
 
 export default function PaymentSettingsScreen() {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const { isTablet, maxContentWidth } = useResponsive();
   const { settings, saveSettings, clearSettings } = usePaymentSettings();
 
@@ -105,7 +107,11 @@ export default function PaymentSettingsScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing.xl }, isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' }]}
+        contentContainerStyle={[
+          styles.body,
+          { paddingBottom: insets.bottom + spacing.xl + keyboardHeight },
+          isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >

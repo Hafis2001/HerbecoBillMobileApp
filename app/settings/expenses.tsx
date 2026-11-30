@@ -21,6 +21,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import theme from '../../constants/theme';
 import { useResponsive } from '../../hooks/useResponsive';
+import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { showToast } from '../../components/Toast';
 import PrimaryButton from '../../components/PrimaryButton';
 import { getExpenses, saveExpense, deleteExpense } from '../../store/invoiceDb';
@@ -34,6 +35,8 @@ const CATEGORIES = ['Food', 'Transport', 'Utilities', 'Supplies', 'Salary', 'Ren
 
 export default function ExpensesScreen() {
   const insets = useSafeAreaInsets();
+  // Keeps the expense sheet and its Add button above an open keyboard (iOS).
+  const keyboardHeight = useKeyboardHeight();
   const { width, isTablet, maxContentWidth } = useResponsive();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [showForm, setShowForm] = useState(false);
@@ -149,7 +152,10 @@ export default function ExpensesScreen() {
         <FlatList
           data={expenses}
           keyExtractor={(e) => e.id}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + spacing.xl }]}
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: insets.bottom + spacing.xl + keyboardHeight },
+          ]}
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <View style={styles.empty}>
@@ -195,7 +201,7 @@ export default function ExpensesScreen() {
         <View
           style={[
             styles.sheet,
-            { paddingBottom: insets.bottom + spacing.md },
+            { paddingBottom: insets.bottom + spacing.md, marginBottom: keyboardHeight },
             isTablet && {
               maxWidth: 500,
               left: Math.max(0, (width - 500) / 2),

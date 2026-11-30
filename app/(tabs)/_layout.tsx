@@ -1,6 +1,6 @@
 /**
- * Bottom tab bar order: Dashboard, Home (normal price), Referral (+10%),
- * Products, Bills and Settings.
+ * Bottom tab bar order: Dashboard, Home (normal price), Sale (customer first,
+ * then products), Referral (+10%), Bills and Settings.
  *
  * Six tabs have to fit on a 320dp phone, so labels are 9–10px, never scale
  * with the system font size, and the bar's height/padding follow the device
@@ -59,6 +59,15 @@ export default function TabsLayout() {
           title: 'Home',
           tabBarIcon: ({ color }) => (
             <Feather name="home" size={iconSize} color={String(color)} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="sale"
+        options={{
+          title: 'Sale',
+          tabBarIcon: ({ color }) => (
+            <Feather name="tag" size={iconSize} color={String(color)} />
           ),
         }}
       />

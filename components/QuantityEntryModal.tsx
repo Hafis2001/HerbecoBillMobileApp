@@ -10,6 +10,7 @@
 import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -121,7 +122,10 @@ export function QuantityEntryModal({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={[styles.backdrop, isTablet && { justifyContent: 'center', paddingHorizontal: spacing.md }]}>
+      <KeyboardAvoidingView
+        style={[styles.backdrop, isTablet && { justifyContent: 'center', paddingHorizontal: spacing.md }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <Pressable style={styles.backdropTouch} onPress={onClose} accessibilityLabel="Close" />
 
         <View
@@ -237,7 +241,7 @@ export function QuantityEntryModal({
             <Text style={styles.cancelText}>Cancel</Text>
           </Pressable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -15,7 +15,9 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
   Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -93,6 +95,10 @@ export default function UpiQrModal({
       transparent
       onRequestClose={onClose}
     >
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
       <Pressable style={styles.scrim} onPress={onClose} />
       <View
         style={[
@@ -253,6 +259,7 @@ export default function UpiQrModal({
           </Text>
         </ScrollView>
       </View>
+      </KeyboardAvoidingView>
 
       {/* Enlarged QR overlay */}
       <Modal visible={enlarged} animationType="fade" transparent onRequestClose={() => setEnlarged(false)}>
@@ -276,6 +283,7 @@ export default function UpiQrModal({
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   scrim: {
     ...StyleSheet.absoluteFill,
     backgroundColor: colors.scrim,

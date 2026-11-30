@@ -11,6 +11,7 @@ import React, { useState } from 'react';
 import {
   Alert,
   Image,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -23,12 +24,14 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import theme from '../constants/theme';
 import { useResponsive } from '../hooks/useResponsive';
 import { makeId, useProductStore } from '../store/productStore';
 import type { Unit } from '../types';
 import { PrimaryButton } from '../components/PrimaryButton';
+import KeyboardAwareLayout from '../components/KeyboardAwareLayout';
+import BarcodeScannerModal from '../components/BarcodeScannerModal';
 import { showToast } from '../components/Toast';
 
 const { colors, radius, spacing, fonts, fontSize, cardShadow } = theme;
@@ -43,6 +46,8 @@ const formSchema = z.object({
     .min(1, 'Price is required')
     .regex(/^\d+(\.\d{1,2})?$/, 'Enter a valid amount like 250 or 99.50')
     .refine((v) => Number(v) > 0, 'Price must be greater than 0'),
+  // Optional: products without a barcode stay valid, they just cannot be scanned.
+  barcode: z.string().trim().max(64, 'Barcode is too long').optional(),
 });
 
 type FormValuesRaw = z.infer<typeof formSchema>;
@@ -50,6 +55,7 @@ interface FormValues {
   name: string;
   unit: Unit;
   price: string;
+  barcode?: string;
 }
 
 /** Copies a picked image into app documents so it survives app restarts. */
@@ -72,20 +78,24 @@ export default function AddProductScreen() {
   const editing = useProductStore((s) =>
     editingId ? s.products.find((p) => p.id === editingId) : undefined,
   );
+  const products = useProductStore((s) => s.products);
   const { addProduct, updateProduct } = useProductStore.getState();
   const insets = useSafeAreaInsets();
 
   const [imageUri, setImageUri] = useState<string | undefined>(editing?.imageUri);
+  const [scanVisible, setScanVisible] = useState(false);
 
   const {
     control,
     handleSubmit,
+    setValue,
     formState: { errors, isValid },
   } = useForm<FormValuesRaw>({
     defaultValues: {
       name: editing?.name ?? '',
       unit: editing?.unit ?? 'kg',
       price: editing ? String(editing.price) : '',
+      barcode: editing?.barcode ?? '',
     },
     mode: 'onChange',
   });
@@ -120,11 +130,27 @@ export default function AddProductScreen() {
   };
 
   const onSubmit = handleSubmit((values) => {
+    const barcode = (values.barcode ?? '').trim();
+    // One barcode per product — a duplicate would make scanning ambiguous.
+    if (barcode) {
+      const clash = products.find(
+        (p) => p.id !== editingId && (p.barcode ?? '').trim() === barcode,
+      );
+      if (clash) {
+        Alert.alert(
+          'Barcode already used',
+          `"${barcode}" is already saved on "${clash.name}". Use another barcode or clear that one first.`,
+          [{ text: 'OK' }],
+        );
+        return;
+      }
+    }
     const payload = {
       name: values.name.trim(),
       unit: values.unit as Unit,
       price: Number(values.price),
       imageUri,
+      barcode: barcode || undefined,
     };
     if (editingId && editing) {
       updateProduct(editingId, payload);
@@ -140,6 +166,7 @@ export default function AddProductScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+      <KeyboardAwareLayout>
       <View style={[styles.header, isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' }]}>
         <Pressable onPress={cancel} accessibilityLabel="Go back" hitSlop={8}>
           <Feather name="arrow-left" size={22} color={colors.text} />
@@ -291,6 +318,53 @@ export default function AddProductScreen() {
             </View>
           )}
         />
+
+        {/* Optional barcode — typed by hand or scanned with the camera (offline). */}
+        <Controller
+          control={control}
+          name="barcode"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <View style={styles.field}>
+              <Text style={styles.label}>Barcode (optional)</Text>
+              <View
+                style={[styles.inputWrap, Boolean(errors.barcode) && { borderColor: colors.danger }]}
+              >
+                <TextInput
+                  value={value ?? ''}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Scan or type the barcode"
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.input}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Scan the product barcode with the camera"
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setScanVisible(true);
+                  }}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.scanBtn, pressed && { opacity: 0.85 }]}
+                >
+                  <MaterialCommunityIcons
+                    name="barcode-scan"
+                    size={20}
+                    color={colors.primary}
+                  />
+                </Pressable>
+              </View>
+              {errors.barcode ? (
+                <Text style={styles.error}>{errors.barcode.message}</Text>
+              ) : (
+                <Text style={styles.hintText}>Lets you pull this product up by scanning it while billing.</Text>
+              )}
+            </View>
+          )}
+        />
       </ScrollView>
 
       <View
@@ -306,6 +380,20 @@ export default function AddProductScreen() {
           icon="check"
         />
       </View>
+      </KeyboardAwareLayout>
+
+      <BarcodeScannerModal
+        visible={scanVisible}
+        title="Scan product barcode"
+        hint="Scan the barcode printed on the product pack."
+        onClose={() => setScanVisible(false)}
+        onScanned={(code) => {
+          setScanVisible(false);
+          // Fill the field the form is bound to.
+          setValue('barcode', code, { shouldValidate: true });
+          showToast('Barcode scanned');
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -422,6 +510,21 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     color: colors.danger,
     fontFamily: fonts.regular,
+  },
+  hintText: {
+    marginTop: spacing.xs,
+    fontSize: fontSize.xs,
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+  },
+  scanBtn: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+    backgroundColor: colors.accentSoft,
+    marginRight: -spacing.sm,
   },
   segmented: {
     flexDirection: 'row',
